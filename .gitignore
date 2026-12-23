@@ -1,0 +1,16 @@
+node_modules
+.vercel
+.env*
+.git
+
+/dist/app.js
+/dist/model.js
+/dist/transformers.min.js
+/dist/ort-wasm-simd-threaded.jsep.mjs
+/dist/ort-wasm-simd-threaded.jsep.wasm
+/dist/ui.woff2
+/dist/book.woff2
+*.log
+.DS_Store
+*.pem
+*.key

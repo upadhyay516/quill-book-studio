@@ -1,0 +1,29 @@
+{
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/lora": "^5.3.1",
+    "@huggingface/transformers": "^3.8.1",
+    "@mlc-ai/web-llm": "^0.2.89",
+    "@supabase/supabase-js": "^2.121.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-underline": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@vercel/oidc": "^6.0.7",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "lucide": "^0.468.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "name": "quill-book-studio",
+  "private": true,
+  "license": "MIT",
+  "description": "Local-first book writing studio with optional on-device AI and EPUB export.",
+  "homepage": "https://quill-book-studio.vercel.app",
+  "repository": "github:upadhyay516/quill-book-studio"
+}
