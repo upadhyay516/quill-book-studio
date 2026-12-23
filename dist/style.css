@@ -23,3 +23,12 @@ dialog .bookIntro p{color:#e1e6ed;margin:6px 0 0;font-size:13px;line-height:1.65
 #idea{min-height:110px}
 dialog details summary{cursor:pointer;padding:10px 0;overflow-wrap:anywhere}
 @media(max-width:380px){#ahead{padding:0 8px}#ahead>div:first-child{gap:3px;font-size:14px}}
+body.startingBook>aside,body.startingBook>main{visibility:hidden}
+.startingBook dialog::backdrop{background:linear-gradient(115deg,#0b1b30ee,#102035ad),url(alpine.webp) center 66%/cover}
+.startingBook dialog{padding:clamp(18px,4vw,38px);max-height:94dvh}
+.startingBook .startMark{color:#91672b;font:21px Lora,Georgia,serif;display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.startingBook .bar{margin-bottom:0}
+.startingBook .bar h2{font:normal 33px Lora,Georgia,serif}
+.startingBook dialog p{margin:4px 0 16px}
+.startingBook dialog textarea{height:74px}
+.startingBook dialog>button{margin-top:5px}

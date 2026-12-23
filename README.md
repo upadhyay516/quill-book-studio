@@ -66,7 +66,7 @@ Open [the local editor](http://127.0.0.1:4173/studio.html). Use `python3` or `py
 ## Plan and draft a book with Ollama
 
 1. Connect your model and choose **Chat → Plan & draft**. You can also type “generate the whole book” in Chat to open the planner.
-2. For a new book with a blank Introduction, describe the premise, audience, tone and ending. Choose 1–24 chapters and a target of 100–2,200 words each.
+2. For a new book with a blank Introduction, describe the premise, audience, tone and ending. Choose 1–24 chapters and a target of 100–2,200 words each. Set a request size of 400, 700 or 850 words. Quill sends one section at a time.
 3. Choose **Outline only** to review the plan, or **Plan & draft book** to continue straight into prose. With an existing outline, **Draft empty chapters** preserves populated chapters.
 4. Keep the tab and Ollama open. Speed includes planning and memory work. The time estimate depends on the word target. Actual lengths vary.
 5. Stop anytime. Completed chapters are saved locally. Start again with **Draft empty chapters** to retry an unfinished chapter from its beginning.

@@ -121,7 +121,7 @@ case 'write':return editor.commands.focus()
 case 'books':return modal('My books',db.books.map((z,k)=>'<div class="row">'+btn('book:'+k,BookOpen,z.title,k===db.i?'on':'')+(k===db.i?btn('settings',Settings2,'Settings','push'):'')+'</div>').join('')+'<hr>'+btn('new',Plus,'New book','primary')+btn('import',BookMarked,'Import text or backup'))
 case 'new':return settings(true)
 case 'settings':return settings()
-case 'create':case 'update':if(!val('name')||!(+val('goalInput')>0))return notify('Enter a title and a positive word goal.');if(a==='create'){b=newBook(val('name'));db.i=db.books.push(b)-1}Object.assign(b,{title:val('name'),author:val('author'),brief:val('brief'),voice:val('voice'),goal:+val('goalInput')});D.close();return load()
+case 'create':case 'update':if(!val('name')||!(+val('goalInput')>0))return notify('Enter a title and a positive word goal.');if(a==='create'){b=newBook(val('name'));db.i=db.books.push(b)-1}Object.assign(b,{title:val('name'),author:val('author'),brief:val('brief'),voice:val('voice'),goal:+val('goalInput')});D.close();load();if(a==='create')panel();return
 case 'import':modal('Import manuscript','<input type="file" id="file" accept=".txt,.json,.md"><p>Import plain text, Markdown with # chapter headings, or a Quill JSON backup as a new book.</p>');$('#file').onchange=async e=>{try{let f=e.target.files[0],s=await f.text(),z=newBook(f.name.replace(/\.[^.]+$/,''));if(f.name.endsWith('.json')){let p=JSON.parse(s);z=cleanBook(p)}else z.chapters=s.split(/(?=^# |^Chapter \d+\b)/gm).filter(t=>t.trim()).map(t=>{let [h,...r]=t.split('\n');return /^# |^Chapter \d+/.test(h)?chapter(h.replace(/^# /,''),r.join('\n')):chapter('Introduction',t)});if(!z.chapters.length)throw Error();db.i=db.books.push(z)-1;D.close();load()}catch{notify('Could not read manuscript. Check the file format.')}};return
 
 case 'book':db.i=i;D.close();return load()
@@ -184,7 +184,7 @@ $('#send').innerHTML=icon(ArrowUp);$('#engine').onclick=engines;$('#send').oncli
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();checkpoint();notify('Version saved')}if(e.key==='Escape'&&!D.open)document.body.classList.remove('chat','drawer','fold','hide')})
 load()
 
-function cleanBook(p){let z=newBook('');for(let k of ['title','author','voice','brief'])z[k]=String(p[k]||'');z.memory=String(p.memory||'');z.market=String(p.market||'');z.goal=Number(p.goal)||30000;z.sources=p.sources.map(y=>({title:String(y.title),text:String(y.text),url:/^https?:\/\//i.test(y.url)?String(y.url):''}));if(!p.chapters.length)throw Error();z.chapters=p.chapters.map(y=>{let temp=new Editor({extensions:[StarterKit.configure({link:false})],content:String(y.body)}),ch=chapter(String(y.title));ch.body=temp.getHTML();temp.destroy();ch.notes=String(y.notes||'');try{if(y.recap)ch.recap={...readMemory(y.recap),revision:String(y.recap.revision)}}catch{};ch.done=!!y.done;return ch});return z}
+function cleanBook(p){let z=newBook('');for(let k of ['title','author','voice','brief'])z[k]=String(p[k]||'');z.memory=String(p.memory||'');if([400,700,850].includes(p.draftSegment))z.draftSegment=p.draftSegment;if(Number.isInteger(p.draftLength)&&p.draftLength>=100&&p.draftLength<=2200)z.draftLength=p.draftLength;z.market=String(p.market||'');z.goal=Number(p.goal)||30000;z.sources=p.sources.map(y=>({title:String(y.title),text:String(y.text),url:/^https?:\/\//i.test(y.url)?String(y.url):''}));if(!p.chapters.length)throw Error();z.chapters=p.chapters.map(y=>{let temp=new Editor({extensions:[StarterKit.configure({link:false})],content:String(y.body)}),ch=chapter(String(y.title));ch.body=temp.getHTML();temp.destroy();ch.notes=String(y.notes||'');try{if(y.recap)ch.recap={...readMemory(y.recap),revision:String(y.recap.revision)}}catch{};ch.done=!!y.done;return ch});return z}
 let cfg,client,session,library=[],pro=false,working=false
 const action=(a,l,cl='outline')=>'<button class="'+cl+'" data-cloud="'+a+'">'+esc(l)+'</button>'
 async function api(a,data={}){
@@ -202,7 +202,22 @@ async function initCloud(){
  }}catch{cfg=null}
 }
 const ready=initCloud(),params=new URLSearchParams(location.search)
-if(params.has('new'))settings(true)
+if(params.has('new')){
+ document.body.classList.add('startingBook')
+ settings(true)
+ D.setAttribute('aria-label','Start a book')
+ D.querySelector('h2').textContent='Start a book'
+ D.querySelector('.bar').insertAdjacentHTML('beforebegin','<div class="startMark">'+icon(Feather)+' Quill</div>')
+ D.querySelector('.bar').insertAdjacentHTML('afterend','<p class="muted">Begin with a blank manuscript. Your other books stay in your library.</p>')
+ D.insertAdjacentHTML('beforeend',' '+btn('close',BookOpen,'Resume last book','outline'))
+ D.addEventListener('close',()=>{
+  document.body.classList.remove('startingBook')
+  D.removeAttribute('aria-label')
+  history.replaceState(null,'',location.pathname)
+  resize()
+ },{once:true})
+ $('#name').focus()
+}
 if(params.has('ollama'))queueMicrotask(ollamaPanel)
 if(params.has('recovery'))ready.then(()=>{history.replaceState(null,'',location.pathname);if(session)passwordDialog();else modal('Reset link unavailable','<p>Request a fresh link and open it in the same browser.</p>'+action('account','Sign in'))})
 else if(params.has('account'))account()
@@ -304,7 +319,7 @@ function cpuConnect(){
  worker.postMessage({load:true})
 }
 function ollamaCard(){return '<div class="card"><strong>Ollama · Local writing</strong><p>Use an installed model for longer drafts, research and continuity checks.</p>'+btn('ollama',Sparkles,'Connect Ollama','primary')+'</div>'}
-function workbench(){return '<div class="card"><strong>Book tools</strong><div class="row wrap">'+btn('roles',WandSparkles,'Writing roles','outline')+btn('memory',BookMarked,'Memory','outline')+btn('draftBook',BookOpen,'Plan & draft','primary')+btn('ollama',Sparkles,'Ollama','outline')+'</div></div>'}
+function workbench(){return '<div class="card"><strong>Book tools</strong>'+(mode.startsWith('Ollama')?'<p>Type “Generate the whole book” with a premise or use Plan &amp; draft.</p>':'<p>Connect Ollama to plan and draft your book in sections.</p>')+'<div class="row wrap">'+btn('roles',WandSparkles,'Writing roles','outline')+btn('memory',BookMarked,'Memory','outline')+btn('draftBook',BookOpen,'Plan & draft','primary')+btn('ollama',Sparkles,'Ollama','outline')+'</div></div>'}
 function ollamaPanel(){
  modal('Connect Ollama','<p>Quill connects directly to Ollama on this computer. Only installed local models are listed. Your text stays on this device during generation.</p><div class="card"><strong>Windows setup</strong><p>Install <a href="https://ollama.com/download/windows" target="_blank" rel="noopener">Ollama</a>. Quit its tray app, then run the setup file. It starts a loopback server and offers an optional Qwen 2.5 7B download. Already have Qwen 3 14B or another local model? Choose N and use Find installed models.</p><a href="/Quill-Ollama.cmd" download>Download Windows setup (.cmd)</a><details><summary>Manual setup</summary><p>Quit the existing server. Start PowerShell and run these commands. Keep that window open.</p><pre>$env:OLLAMA_HOST="127.0.0.1:11434"\n$env:OLLAMA_ORIGINS="https://quill-book-studio.vercel.app"\n$env:OLLAMA_NO_CLOUD="1"\nollama serve</pre><p>In another terminal run <code>ollama pull qwen2.5:7b</code>. This permits the Quill site to access your local Ollama API. Close the server when finished.</p></details></div><p>Allow local network access for this site if your browser asks.</p>'+btn('detect',Search,'Find installed models','primary')+'<div id="found" role="status"></div>')
 }
@@ -373,12 +388,14 @@ function confirmDraft(prompt=''){
  const n=(!fresh&&b.draftLength)||Math.min(2200,Math.max(100,Math.round((b.goal-total())/(fresh?count:empty.length||1))))
  modal('Plan & draft','<div class="bookIntro"><small>ON DEVICE · '+esc(localName)+'</small><h3>'+esc(b.title)+'</h3><p>'+(fresh?'Create a new outline in place of the empty Introduction. Each chapter is saved locally as it finishes.':'Keep your outline and prose. Quill will fill '+empty.length+' empty chapters in order and update continuity as it goes.')+'</p></div>'+
  (fresh||empty.length?field('idea','Book direction',prompt||val('question')||b.brief||b.title,true)+
- '<div class="bookFields">'+(fresh?field('count','Chapters · 1–24',count):'')+field('length','Words per chapter · 100–2,200',n)+'</div><p id="forecast"></p>'+
+ '<div class="bookFields">'+(fresh?field('count','Chapters · 1–24',count):'')+field('length','Words per chapter · 100–2,200',n)+'</div><label>Words per request<select id="segment"><option value="400">400 · Short sections</option><option value="700" selected>700 · Balanced</option><option value="850">850 · Longer sections</option></select></label><p id="forecast"></p>'+
  '<div class="row wrap">'+(fresh?btn('autoBook',Feather,'Plan & draft book','primary')+btn('planOnly',ListTree,'Outline only','outline'):btn('runBook',Feather,'Draft empty chapters','primary'))+'</div>':
  '<p>No blank chapters. Add a chapter or review your book memory.</p>'+btn('outline',ListTree,'Open outline','outline')+btn('memory',BookMarked,'Memory','outline')))
  if($('#forecast')){
-  const update=()=>$('#forecast').textContent='Target · '+((fresh?Number(val('count')):empty.length)*Number(val('length'))||0).toLocaleString()+' new words. Length is approximate. Keep this tab open.'
+  const update=()=>$('#forecast').textContent='Target · '+((fresh?Number(val('count')):empty.length)*Number(val('length'))||0).toLocaleString()+' new words · '+Math.ceil(Number(val('length'))/Number(val('segment'))||0)+' sequential requests per chapter, plus memory. Length is approximate. Keep this tab open.'
   for(const input of D.querySelectorAll('input')){input.type='number';input.oninput=update}
+  if(b.draftSegment)$('#segment').value=String(b.draftSegment)
+  $('#segment').onchange=update
   update()
  }
 }
@@ -393,6 +410,8 @@ async function draftBook(kind='fill'){
  if(!refresh&&(!idea||idea.length>3500))return notify('Enter 1 to 3,500 characters of direction.')
  const start=Date.now(),ac=new AbortController(),signal=ac.signal
  let count=0,saved=0,live=0,missing=0,indexed=0,report='',madePlan=false
+ const segment=refresh?700:Number(val('segment'))
+ if(!refresh&&![400,700,850].includes(segment))return notify('Select a section length.')
  const target=refresh||kind==='plan'?0:n*(plan?size:blankChapters(book.chapters,plain).length)
  D.close();panel();busy=true;controller=ac
  modal('Writing studio','<div class="bookIntro"><small>'+esc(name)+' · LOCAL</small><h3 id="workingBook" role="status"></h3><progress id="bookProgress" max="1"></progress><p id="meter"></p></div><div class="pre" id="bookPreview"></div><div class="row wrap">'+btn('stop',X,'Stop','outline')+'<small id="savedCount">Completed chapters autosave</small></div>')
@@ -428,19 +447,20 @@ async function draftBook(kind='fill'){
    const chapters=parsePlan(raw,size).map(x=>({...chapter(x.title),notes:x.notes}))
    if(!starter())throw Error('The book changed. Please try again.')
    book.chapters=chapters;book.index=0;book.brief=[book.brief,idea===book.brief?'':idea].filter(Boolean).join('\n')
-   book.goal=size*n;book.draftLength=n;madePlan=true;load();persist()
+   book.goal=size*n;book.draftLength=n;book.draftSegment=segment;madePlan=true;load();persist()
   }
   if(kind!=='plan'){
+   if(!refresh){book.draftLength=n;book.draftSegment=segment;persist()}
    for(const [i,ch] of book.chapters.entries()){
     check()
     if(plain(ch.body).trim()){await recap(ch);continue}
     if(refresh)continue
     let prose=''
-    const parts=Math.ceil(n/850)
+    const parts=Math.ceil(n/segment)
     for(let part=1;part<=parts;part++){
      check()
      label.textContent=(i+1)+' / '+book.chapters.length+' · '+ch.title+(parts>1?' · Part '+part+'/'+parts:'')
-     const length=Math.max(100,Math.round((n-words(prose))/(parts-part+1)))
+     const length=Math.min(segment,Math.max(100,Math.round((n-words(prose))/(parts-part+1))))
      const instruction='Write part '+part+' of '+parts+' of this chapter, about '+length+' words. '+(part===parts?'Finish the chapter.':'Advance the chapter without concluding it.')+' Continue from the last line without repeating it. Prose only, no headings or commentary. For nonfiction mark unsupported claims [verify].'
      const prompt=localContext(book,ch,instruction,'','Direction: '+idea.slice(0,1800)+'\nAlready drafted this chapter: '+prose.slice(-2400))
      const result=await generate(name,prompt,{signal,strict:true,tokens:Math.min(2800,Math.ceil(length*2.4)+300),progress:s=>{
