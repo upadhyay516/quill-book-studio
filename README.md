@@ -136,3 +136,13 @@ Context varies by engine and task. Model downloads require a network connection.
 See the [contributor guide](CONTRIBUTING.md) for test commands and a small manual walkthrough. Please use fictional manuscripts in bug reports. Read the [security notes](SECURITY.md) before sharing logs.
 
 Released under the [MIT License](LICENSE) by Yash Upadhyay. Dependencies and downloaded models retain their own terms. See [third-party notices](THIRD_PARTY.md).
+
+## Review a finished manuscript
+
+Open **Insights → Manuscript review**. The report runs in your browser, including on older books. It measures the share of words inside later matching sequences of 20 or more words after folding punctuation and case. Review both occurrences before editing. Quotations, refrains and deliberate callbacks may be intentional. Paraphrases may go undetected.
+
+- **Show repeat** and **Show original** select the relevant text. **Prepare rewrite** sets up an editable request for matches of up to 400 words. Review the boundaries before sending or applying a replacement.
+- Enter up to 25 names or terms in **Story checklist**. Exact mentions alone cannot establish whether a plot point is resolved. Chapter bars show word counts. Quoted percentages approximate dialogue using double quotation marks.
+- **Copy review prompt** prepares a second editorial pass for another assistant. Review the prompt before sharing it. Export your text separately if you want that assistant to read it. No external service receives the book through this button.
+
+For new drafts, specify a desired ending and checklist under **Plan & draft**. Ollama plans distinct beats before drafting each chapter. Quill checks each proposed section against itself and the manuscript, requesting up to two replacements if a passage repeats. Persistent matches halt drafting before the unfinished chapter is saved. Completed chapters remain available. This adds local inference time.

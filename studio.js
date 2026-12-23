@@ -1,3 +1,4 @@
+import {audit,tokens,checkedSection,sceneList,sceneFormat,reviewPrompt} from './editorial.mjs'
 import {planFormat,outlineRows,finishPlan,memoryFormat,readMemory,currentMemory,revision,continuity,progressLabel} from './book.mjs'
 import {installed,generate,evidence,blankChapters} from './ollama.mjs'
 import {createClient} from '@supabase/supabase-js'
@@ -56,7 +57,7 @@ if(tab==='Chat'){
  $('#ahead').firstElementChild.querySelector('.push').insertAdjacentHTML('beforebegin',btn('draftBook',BookOpen,'Plan & draft','bookShortcut'))
  if(log.length||busy)feed.scrollTop=feed.scrollHeight
 }
-if(tab==='Suggestions')feed.insertAdjacentHTML('afterbegin','<div class="row localTools">'+btn('ollama',Sparkles,'Ollama','outline')+btn('roles',WandSparkles,'Writing tools','outline')+'</div>');if(tab==='Suggestions')feed.insertAdjacentHTML('beforeend','<div class="card">Rule-based checks and sample edits<p>Ask for a deeper review of voice, evidence and structure.</p>'+btn('prompt:4',Sparkles,'Review chapter','outline')+'</div>')}
+if(tab==='Suggestions'||tab==='Insights')feed.insertAdjacentHTML('afterbegin',btn('desk',Search,'Manuscript review','primary'));if(tab==='Suggestions')feed.insertAdjacentHTML('afterbegin','<div class="row localTools">'+btn('ollama',Sparkles,'Ollama','outline')+btn('roles',WandSparkles,'Writing tools','outline')+'</div>');if(tab==='Suggestions')feed.insertAdjacentHTML('beforeend','<div class="card">Rule-based checks and sample edits<p>Ask for a deeper review of voice, evidence and structure.</p>'+btn('prompt:4',Sparkles,'Review chapter','outline')+'</div>')}
 function checkpoint(){if(c.history[0]?.body!==c.body&&plain(c.body)){c.history.unshift({body:c.body,time:new Date().toLocaleString()});c.history.length=Math.min(12,c.history.length);save()}}
 function settings(fresh=false){modal(fresh?'Create a book':'Book settings',field('name','Book title',fresh?'':b.title)+field('author','Author',fresh?'':b.author)+field('goalInput','Word goal',fresh?30000:b.goal)+field('brief','Premise and intended reader',fresh?'':b.brief,true)+field('voice','Voice, style or writing sample',fresh?'':b.voice,true)+btn(fresh?'create':'update',Check,fresh?'Create book':'Save changes','primary'))}
 function outline(){modal('Book outline',btn('draftBook',Feather,'Plan & draft','primary')+' '+btn('brain',Sparkles,'Generate outline','outline')+' '+btn('add',Plus,'Add chapter','outline')+'<p class="muted">Use the arrows to reorder your chapters.</p>'+b.chapters.map((x,i)=>'<div class="row">'+pad(i)+'<input aria-label="Chapter title" data-title="'+i+'" value="'+esc(x.title)+'">'+(i?btn('up:'+i,ArrowUp,'','','Move up'):'')+(i<b.chapters.length-1?btn('down:'+i,ArrowDown,'','','Move down'):'')+btn('remove:'+i,Trash2,'','','Delete chapter')+btn('go:'+i,ArrowRight,'','','Open chapter')+'</div>').join(''))}
@@ -173,6 +174,67 @@ prepare(q);if(!model)return engines();if(mode.startsWith('Ollama')){promptText=l
 try{let text=await model(promptText);thread.push({...ctx,text,role:mode,output:true})}catch(e){thread.push({role:'Generation failed',text:e.message+' Try a shorter passage.'})}finally{controller=null;busy=false;renderFeed()}}
 function panel(){document.body.classList.remove('hide');if(innerWidth<=810)document.body.classList.add('chat');tab='Chat';renderFeed()}
 function rangeOk(x){return editor.state.doc.textBetween(x.from,x.to)===x.old}
+let lastReview
+function editorialDesk(){
+ if(busy)return notify('Finish or stop the current draft first.')
+ const report=lastReview=audit(b.chapters.map(ch=>plain(ch.body)),b.watch)
+ const {stats,hits,total,repeated,mentions,phrases}=report
+ const pct=(100*repeated/Math.max(total,1)).toFixed(1)
+ const top=Math.max(1,...stats.map(x=>x.words))
+ modal('Manuscript review','<div class="bookIntro"><small>LOCAL CHECK · '+total.toLocaleString()+' WORDS</small><h3>'+pct+'% repeated prose</h3><p>'+repeated.toLocaleString()+' words in later matches of 20+ words. Case and punctuation are ignored. Review quotations and deliberate callbacks before editing.</p></div>'+
+ '<div class="desk"><h3>Repeated passages</h3>'+(hits.length?hits.slice(0,40).map((h,i)=>
+ '<div class="match"><small>Chapter '+(h.chapter+1)+' · '+(h.to-h.from)+' words · first seen in '+(h.original===h.chapter?'this chapter':'chapter '+(h.original+1))+'</small><p>“'+esc(h.quote)+'…”</p>'+btn('findRepeat:'+i,Search,'Show repeat','outline')+btn('findFirst:'+i,BookOpen,'Show original')+(h.to-h.from<=400?btn('rewriteMatch:'+i,Feather,'Prepare rewrite'):'')+'</div>'
+ ).join(''):'<p>No long matching passages found.</p>')+
+ (hits.length>40?'<p>Showing the 40 longest matches. Run again after edits.</p>':'')+
+ '<h3>Frequent phrases</h3>'+(phrases.map(([phrase,n])=>'<div class="row">'+esc(phrase)+'<strong class="push">'+n+'×</strong></div>').join('')||'<p>No four-word phrase appears four times.</p>')+
+ '<h3>Story checklist</h3>'+field('watch','Names, places or events, separated by commas · up to 25',b.watch||'')+
+ btn('checkWatch',Check,'Save & check','outline')+
+ '<p>Exact word matches only. A mention does not prove an event happened.</p>'+
+ mentions.map(m=>'<div class="row">'+esc(m.term)+'<strong class="push">'+(m.chapters.length?'Ch. '+m.chapters.join(', '):'Missing')+'</strong></div>').join('')+
+ '<h3>Chapter pacing</h3><p>Length and approximate share of words inside double quotes.</p>'+
+ stats.map((x,i)=>'<div class="chapterStat"><strong>'+pad(i)+' · '+esc(b.chapters[i].title)+'</strong><small>'+x.words+' words · '+x.quoted+'% quoted · '+x.duplicate+' repeated</small><progress max="'+top+'" value="'+x.words+'"></progress></div>').join('')+
+ '<h3>Second opinion</h3><p>Copy this prompt for Gemini or ChatGPT and attach your manuscript there if you choose. Quill sends nothing automatically.</p>'+
+ field('reviewBrief','Editable review prompt',reviewPrompt(b,report),true)+btn('copyReview',Clipboard,'Copy review prompt','primary')+'</div>')
+ D.scrollTop=0
+}
+function findRepeat(i,first,rewrite=false){
+ const hit=lastReview.hits[i]
+ const index=first?hit.original:hit.chapter
+ const start=hit.from+(first?hit.offset:0)
+ const end=start+hit.to-hit.from
+ D.close();document.body.classList.remove('drawer','chat')
+ if(b.index!==index){b.index=index;load()}
+ const offsets=[]
+ editor.state.doc.descendants((node,pos)=>{
+  if(!node.isTextblock)return
+  let text='',points=[]
+  node.descendants((child,p)=>{
+   if(child.isText){
+    for(let j=0;j<child.text.length;j++)points.push(pos+1+p+j)
+    text+=child.text
+   }
+  })
+  for(const match of text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)){
+   offsets.push({from:points[match.index],to:points[match.index+match[0].length-1]+1})
+  }
+ })
+ if(!offsets[end-1])return notify('Could not select this passage. Check the chapter manually.')
+ const range={from:offsets[start].from,to:offsets[end-1].to}
+ const selectedText=editor.state.doc.textBetween(range.from,range.to,' ')
+ if(tokens(selectedText).slice(0,10).join(' ')!==hit.quote)return notify('Check this chapter manually. Formatting changed the selection.')
+ editor.chain().focus().setTextSelection(range).scrollIntoView().run()
+ if(rewrite){
+  const doc=editor.state.doc
+  const before=doc.textBetween(Math.max(0,range.from-320),range.from,' ')
+  const after=doc.textBetween(range.to,Math.min(doc.content.size,range.to+320),' ')
+  panel()
+  $('#question').value='Replace only the selected repeated passage with a shorter transition. Keep the voice, timeline and facts. Let the surrounding action carry the meaning. Avoid restating earlier events or inventing new ones. Return only the replacement, matching the sentence boundaries. Text before: '+before+' | Text after: '+after
+  $('#question').focus()
+  return notify('Check the selection and prompt before sending.')
+ }
+ notify(first?'Original selected':'Repeated passage selected. Review before editing.')
+}
+
 function handle(action){
 let [a,j]=action.split(':'),i=+j,x=items[i],ch=b.chapters[i],body=document.body.classList
 if(['bold','italic','underline','bulletList','orderedList','blockquote'].includes(a))return editor.chain().focus()['toggle'+a[0].toUpperCase()+a.slice(1)]().run()
@@ -222,6 +284,11 @@ case 'detect':return detectLocal()
 case 'activate':return activateLocal()
 case 'roles':return rolesPanel()
 case 'role':D.close();panel();$('#question').value=roles[i][1];return ask()
+case 'desk':return editorialDesk()
+case 'rewriteMatch':return findRepeat(i,false,true)
+case 'findRepeat':case 'findFirst':return findRepeat(i,a==='findFirst')
+case 'checkWatch':b.watch=val('watch').slice(0,600);save();return editorialDesk()
+case 'copyReview':return navigator.clipboard.writeText(val('reviewBrief')).then(()=>notify('Prompt copied')).catch(()=>$('#reviewBrief').select())
 case 'memory':return memoryPanel()
 case 'keepMemory':b.memory=val('facts');b.voice=val('styleSample');save();D.close();return notify('Book memory saved')
 case 'document':return addDocument()
@@ -259,7 +326,7 @@ $('#send').innerHTML=icon(ArrowUp);$('#engine').onclick=engines;$('#send').oncli
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();checkpoint();notify('Version saved')}if(e.key==='Escape'&&!D.open)document.body.classList.remove('chat','drawer','fold','hide')})
 load()
 
-function cleanBook(p){let z=newBook('');for(let k of ['title','author','voice','brief'])z[k]=String(p[k]||'');z.memory=String(p.memory||'');if([400,700,850].includes(p.draftSegment))z.draftSegment=p.draftSegment;if(Number.isInteger(p.draftLength)&&p.draftLength>=100&&p.draftLength<=2200)z.draftLength=p.draftLength;z.market=String(p.market||'');z.goal=Number(p.goal)||30000;z.sources=p.sources.map(y=>({title:String(y.title),text:String(y.text),url:/^https?:\/\//i.test(y.url)?String(y.url):''}));if(!p.chapters.length)throw Error();z.chapters=p.chapters.map(y=>{let temp=new Editor({extensions:[StarterKit.configure({link:false})],content:String(y.body)}),ch=chapter(String(y.title));ch.body=temp.getHTML();temp.destroy();ch.notes=String(y.notes||'');try{if(y.recap)ch.recap={...readMemory(y.recap),revision:String(y.recap.revision)}}catch{};ch.done=!!y.done;return ch});return z}
+function cleanBook(p){let z=newBook('');for(let k of ['title','author','voice','brief'])z[k]=String(p[k]||'');z.memory=String(p.memory||'');z.ending=String(p.ending||'').slice(0,650);z.watch=String(p.watch||'').slice(0,600);if([400,700,850].includes(p.draftSegment))z.draftSegment=p.draftSegment;if(Number.isInteger(p.draftLength)&&p.draftLength>=100&&p.draftLength<=2200)z.draftLength=p.draftLength;z.market=String(p.market||'');z.goal=Number(p.goal)||30000;z.sources=p.sources.map(y=>({title:String(y.title),text:String(y.text),url:/^https?:\/\//i.test(y.url)?String(y.url):''}));if(!p.chapters.length)throw Error();z.chapters=p.chapters.map(y=>{let temp=new Editor({extensions:[StarterKit.configure({link:false})],content:String(y.body)}),ch=chapter(String(y.title));ch.body=temp.getHTML();temp.destroy();ch.notes=String(y.notes||'');try{if(y.recap)ch.recap={...readMemory(y.recap),revision:String(y.recap.revision)}}catch{};ch.done=!!y.done;return ch});return z}
 let cfg,client,session,library=[],pro=false,working=false
 const action=(a,l,cl='outline')=>'<button class="'+cl+'" data-cloud="'+a+'">'+esc(l)+'</button>'
 async function api(a,data={}){
@@ -394,7 +461,7 @@ function cpuConnect(){
  worker.postMessage({load:true})
 }
 function ollamaCard(){return '<div class="card"><strong>Ollama · Local writing</strong><p>Use an installed model for longer drafts, research and continuity checks.</p>'+btn('ollama',Sparkles,'Connect Ollama','primary')+'</div>'}
-function workbench(){return '<div class="card"><strong>Book tools</strong>'+(mode.startsWith('Ollama')?'<p>Type “Generate the whole book” with a premise or use Plan &amp; draft.</p>':'<p>Connect Ollama to plan and draft your book in sections.</p>')+'<div class="row wrap">'+btn('roles',WandSparkles,'Writing roles','outline')+btn('memory',BookMarked,'Memory','outline')+btn('draftBook',BookOpen,'Plan & draft','primary')+btn('ollama',Sparkles,'Ollama','outline')+'</div></div>'}
+function workbench(){return '<div class="card"><strong>Book tools</strong>'+(mode.startsWith('Ollama')?'<p>Type “Generate the whole book” with a premise or use Plan &amp; draft.</p>':'<p>Connect Ollama to plan and draft your book in sections.</p>')+'<div class="row wrap">'+btn('desk',Search,'Manuscript review','outline')+btn('roles',WandSparkles,'Writing roles','outline')+btn('memory',BookMarked,'Memory','outline')+btn('draftBook',BookOpen,'Plan & draft','primary')+btn('ollama',Sparkles,'Ollama','outline')+'</div></div>'}
 function ollamaPanel(){
  modal('Connect Ollama','<p>Quill connects directly to Ollama on this computer. Only installed local models are listed. Your text stays on this device during generation.</p><div class="card"><strong>Windows setup</strong><p>Install <a href="https://ollama.com/download/windows" target="_blank" rel="noopener">Ollama</a>. Quit its tray app, then run the setup file. It starts a loopback server and offers an optional Qwen 2.5 7B download. Already have Qwen 3 14B or another local model? Choose N and use Find installed models.</p><a href="/Quill-Ollama.cmd" download>Download Windows setup (.cmd)</a><details><summary>Manual setup</summary><p>Quit the existing server. Start PowerShell and run these commands. Keep that window open.</p><pre>$env:OLLAMA_HOST="127.0.0.1:11434"\n$env:OLLAMA_ORIGINS="https://quill-book-studio.vercel.app"\n$env:OLLAMA_NO_CLOUD="1"\nollama serve</pre><p>In another terminal run <code>ollama pull qwen2.5:7b</code>. This permits the Quill site to access your local Ollama API. Close the server when finished.</p></details></div><p>Allow local network access for this site if your browser asks.</p>'+btn('detect',Search,'Find installed models','primary')+'<div id="found" role="status"></div>')
 }
@@ -477,6 +544,7 @@ function confirmDraft(prompt='',seedText=''){
  const n=(!fresh&&b.draftLength)||Math.min(2200,Math.max(100,Math.round((b.goal-total())/(fresh?count:empty.length||1))))
  modal('Plan & draft','<div class="bookIntro"><small>ON DEVICE · '+esc(localName)+'</small><h3>'+esc(b.title)+'</h3><p>'+(fresh?'Create a new outline in place of the empty Introduction. Each chapter is saved locally as it finishes.':'Keep your outline and prose. Quill will fill '+empty.length+' empty chapters in order and update continuity as it goes.')+'</p></div>'+
  (fresh||empty.length?field('idea','Book direction',prompt||val('question')||b.brief||b.title,true)+
+ '<details><summary>Story checklist &amp; ending</summary>'+field('watch','Required terms, separated by commas',b.watch||'')+field('ending','What must change by the end?',b.ending||'',true)+'</details>'+
  (fresh?field('seed','Continue an outline (optional) · Paste chapter headings and notes',seedText,true)+'<div id="detected"></div>':'')+
  '<div class="bookFields">'+(fresh?field('count','Chapters · 1–24',count):'')+field('length','Words per chapter · 100–2,200',n)+'</div><label>Words per request<select id="segment"><option value="400">400 · Short sections</option><option value="700" selected>700 · Balanced</option><option value="850">850 · Longer sections</option></select></label><p id="forecast"></p>'+
  '<div class="row wrap">'+(fresh?btn('autoBook',Feather,'Plan & draft book','primary')+btn('planOnly',ListTree,'Outline only','outline'):btn('runBook',Feather,'Draft empty chapters','primary'))+'</div>':
@@ -504,6 +572,10 @@ async function draftBook(kind='fill'){
  }
  const idea=refresh?'':val('idea'),book=b,name=localName
  if(!refresh&&(!idea||idea.length>3500))return notify('Enter 1 to 3,500 characters of direction.')
+ if(!refresh){
+  if(val('watch').length>600||val('ending').length>650)return notify('Use up to 600 characters for terms and 650 for the ending.')
+  book.watch=val('watch');book.ending=val('ending');save()
+ }
  const start=Date.now(),ac=new AbortController(),signal=ac.signal
  let count=0,saved=0,live=0,missing=0,indexed=0,report='',madePlan=false
  const segment=refresh?700:Number(val('segment'))
@@ -541,7 +613,7 @@ async function draftBook(kind='fill'){
    const result=await finishPlan(seed,size,async(n,prior,task,done)=>{
     check()
     label.textContent='Planning chapters '+(done+1)+'–'+(done+n)+' of '+size
-    return generate(name,['Book: '+book.title,'Brief: '+book.brief.slice(0,1200),'Memory: '+(book.memory||'').slice(0,1200),'Direction: '+idea,'Already planned: '+prior,'Task: '+task].join('\n'),{signal,format:planFormat(n),tokens:300*n+260,strict:true})
+    return generate(name,['Book: '+book.title,'Brief: '+book.brief.slice(0,1200),'Memory: '+(book.memory||'').slice(0,1200),'Direction: '+idea,'Required story elements across the whole book: '+book.watch,'Final outcome to build toward: '+book.ending,'Already planned: '+prior,'Task: '+task].join('\n'),{signal,format:planFormat(n),tokens:300*n+260,strict:true})
    })
    check()
    const chapters=result.map(x=>({...chapter(x.title),notes:x.notes}))
@@ -557,15 +629,28 @@ async function draftBook(kind='fill'){
     if(refresh)continue
     let prose=''
     const parts=Math.ceil(n/segment)
+    const previous=book.chapters.filter(x=>x!==ch).map(x=>plain(x.body))
+    const repeated=audit(previous).phrases.map(([text])=>text).join(' / ')
+    const next=book.chapters[i+1]
+    const roadmap='Book direction: '+idea.slice(0,1400)+'\nRequired terms across the book: '+book.watch+'\nIntended ending: '+book.ending+'\n'+(next?'Leave room for next chapter: '+next.title+' '+next.notes.slice(0,240):'Resolve the central promise in this chapter.')
+    label.textContent='Planning scenes · '+ch.title
+    const beats=sceneList(await generate(name,localContext(book,ch,'Return JSON with exactly '+parts+' distinct sequential beats in the beats array, one per section. Each in under 35 words. For fiction, name a concrete action, conflict and consequence. Vary speakers and settings. For nonfiction, advance a different claim with evidence or example. Follow the chapter brief. No repeated revelations.','',''+roadmap),{signal,strict:true,format:sceneFormat(parts),tokens:parts*140+200}),parts)
+    check()
     for(let part=1;part<=parts;part++){
      check()
-     label.textContent=(i+1)+' / '+book.chapters.length+' · '+ch.title+(parts>1?' · Part '+part+'/'+parts:'')
+     const section=(i+1)+' / '+book.chapters.length+' · '+ch.title+' · '+part+'/'+parts
      const length=Math.min(segment,Math.max(100,Math.round((n-words(prose))/(parts-part+1))))
-     const instruction='Write part '+part+' of '+parts+' of this chapter, about '+length+' words. '+(part===parts?'Finish the chapter.':'Advance the chapter without concluding it.')+' Continue from the last line without repeating it. Prose only, no headings or commentary. For nonfiction mark unsupported claims [verify].'
-     const prompt=localContext(book,ch,instruction,'','Direction: '+idea.slice(0,1800)+'\nAlready drafted this chapter: '+prose.slice(-2400))
-     const result=await generate(name,prompt,{signal,strict:true,tokens:Math.min(2800,Math.ceil(length*2.4)+300),progress:s=>{
-      live=words(prose)+words(s);preview.textContent=s.slice(-680);preview.scrollTop=preview.scrollHeight
-     }})
+     const result=await checkedSection([...previous,prose],async(attempt,reason)=>{
+      check()
+      label.textContent=section+(attempt?' · Rewriting repetition '+attempt+'/2':'')
+      const instruction=['Write about '+length+' words for section '+part+' of '+parts+'. Only cover this beat: '+beats[part-1],
+       part===parts?'Finish the chapter with a concrete consequence.':'Keep later events for their assigned sections.',
+       'Continue after the last line. Do not recap or quote the supplied draft. Avoid recycled metaphors, generic epiphanies and repeated contrasts. For fiction give speakers distinct voices and show emotion through choices. For nonfiction mark unsupported claims [verify]. Prose only.',reason].join(' ')
+      const prior=[roadmap,'Avoid repeating these frequent phrases: '+repeated,'Section sequence: '+beats.join(' / '),'Already written, continue AFTER this: '+prose.slice(-1700)].join('\n')
+      return generate(name,localContext(book,ch,instruction,'',prior),{signal,strict:true,tokens:Math.min(2800,Math.ceil(length*2.4)+300),progress:s=>{
+       live=words(prose)+words(s);preview.textContent=s.slice(-680);preview.scrollTop=preview.scrollHeight
+      }})
+     })
      check();prose+=(prose?'\n\n':'')+result
     }
     if(plain(ch.body).trim())throw Error('Chapter changed. Draft stopped.')
@@ -581,8 +666,10 @@ async function draftBook(kind='fill'){
   clearInterval(clock);D.removeEventListener('cancel',stop)
   if(label.isConnected)D.close()
   busy=false;controller=null
-  const result=report+(madePlan?size+' chapters planned. ':'')+(kind==='plan'||refresh?'':count+(count===1?' chapter written. ':' chapters written. '))+indexed+(indexed===1?' summary updated.':' summaries updated.')+(missing?' '+missing+' pending. Use Memory → Refresh missing.':'')
-  log.push({role:'Writing studio',text:result});panel();notify(result)
+  const result=report+(madePlan?size+(size===1?' chapter planned. ':' chapters planned. '):'')+(kind==='plan'||refresh?'':count+(count===1?' chapter written. ':' chapters written. '))+indexed+(indexed===1?' summary updated.':' summaries updated.')+(missing?' '+missing+' pending. Use Memory → Refresh missing.':'')
+  const gaps=refresh?[]:audit(book.chapters.map(x=>kind==='plan'?x.title+' '+x.notes:plain(x.body)),book.watch).mentions.filter(x=>!x.chapters.length)
+  const message=result+(gaps.length?' Missing checklist terms: '+gaps.map(x=>x.term).join(', '):'')
+  log.push({role:'Writing studio',text:message});panel();notify(message)
   if(kind==='plan'&&madePlan)outline()
   else if(refresh&&!report)memoryPanel()
  }

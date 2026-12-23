@@ -32,3 +32,11 @@ body.startingBook>aside,body.startingBook>main{visibility:hidden}
 .startingBook dialog p{margin:4px 0 16px}
 .startingBook dialog textarea{height:74px}
 .startingBook dialog>button{margin-top:5px}
+.desk{overflow-wrap:anywhere}
+.desk h3{font:23px Lora,Georgia,serif;margin:26px 0 12px}
+.desk .match{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;background:white}
+.match p{font:16px/1.5 Lora,Georgia,serif;margin:8px 0 12px}
+.desk .row,.chapterStat{border-bottom:1px solid var(--line);padding:7px 0}
+.chapterStat small{display:block;margin:4px 0}
+.chapterStat progress{width:100%;height:7px;accent-color:#af844a}
+#reviewBrief{min-height:155px}
