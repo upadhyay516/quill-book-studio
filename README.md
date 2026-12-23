@@ -63,6 +63,18 @@ python -m http.server 4173 --bind 127.0.0.1 --directory dist
 
 Open [the local editor](http://127.0.0.1:4173/studio.html). Use `python3` or `py` if needed. Rebuild after editing the JavaScript entry point. A static server can return 404 for the optional API configuration request. Use [the deployment guide](docs/DEPLOYMENT.md) to run the API and connect services.
 
+## Plan and draft a book with Ollama
+
+1. Connect your model and choose **Chat → Plan & draft**. You can also type “generate the whole book” in Chat to open the planner.
+2. For a new book with a blank Introduction, describe the premise, audience, tone and ending. Choose 1–24 chapters and a target of 100–2,200 words each.
+3. Choose **Outline only** to review the plan, or **Plan & draft book** to continue straight into prose. With an existing outline, **Draft empty chapters** preserves populated chapters.
+4. Keep the tab and Ollama open. Speed includes planning and memory work. The time estimate depends on the word target. Actual lengths vary.
+5. Stop anytime. Completed chapters are saved locally. Start again with **Draft empty chapters** to retry an unfinished chapter from its beginning.
+
+**Memory** shows the generated summaries, relationships and world details. Edit individual entries or use **Refresh missing** after revising prose. Quill selects recent and relevant earlier notes for each draft. Long chapters may be excerpted for summaries. Verify continuity and sources yourself.
+
+Qwen 3 14B works with the local picker. Skip the optional 7B download if your model is installed. Quill disables thinking on standard Qwen 3 requests and asks for structured JSON for planning and summaries.
+
 ## Bring your own model
 
 | Mode | Best fit | Before you start |

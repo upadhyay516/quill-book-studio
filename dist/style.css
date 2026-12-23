@@ -10,3 +10,16 @@
 #brand a{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none;padding:3px;border-radius:6px}#brand a:hover{color:#edc687}#brand a:focus-visible{outline:2px solid #edc687}
 .localTools{margin-bottom:13px}.localTools button{flex:auto;padding-inline:7px}.wrap{flex-wrap:wrap}.roleGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}.roleGrid button{justify-content:start;padding:12px}details{margin-top:14px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#f4eee5;font-size:13px}#found{margin-top:14px}#liveText{max-height:38vh;overflow:auto;font:16px/1.6 Lora;margin-bottom:12px}#engine{max-width:80%;overflow-wrap:anywhere}.card .pre{overflow-wrap:anywhere}dialog .card p{max-height:220px;overflow:auto;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:popin .2s ease-out}.chapter,.outline{transition:transform .2s,background .2s}.chapter:hover,.outline:hover{transform:translateY(-1px)}@keyframes popin{from{opacity:0;transform:translateY(12px)}}}
+
+#ahead .bookShortcut{font-size:12px;color:#835922;background:#faf4e8;padding:6px 8px;white-space:nowrap}
+#ahead .bookShortcut svg{display:none}
+.bookIntro{border-radius:12px;background:#132234;color:#fff;padding:18px;margin:14px 0}
+.bookIntro small{color:#edca92;letter-spacing:1px}
+.bookIntro h3{font:normal 23px/1.35 Georgia,serif;margin:10px 0;overflow-wrap:anywhere}
+dialog .bookIntro p{color:#e1e6ed;margin:6px 0 0;font-size:13px;line-height:1.65;font-variant-numeric:tabular-nums}
+.bookIntro progress{accent-color:#deaf66;width:100%;height:9px}
+.bookFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+#bookPreview{max-height:32vh;overflow:auto;line-height:1.65;font:16px/1.65 Georgia,serif;overflow-wrap:anywhere;margin-bottom:14px}
+#idea{min-height:110px}
+dialog details summary{cursor:pointer;padding:10px 0;overflow-wrap:anywhere}
+@media(max-width:380px){#ahead{padding:0 8px}#ahead>div:first-child{gap:3px;font-size:14px}}
