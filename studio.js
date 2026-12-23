@@ -62,11 +62,76 @@ function settings(fresh=false){modal(fresh?'Create a book':'Book settings',field
 function outline(){modal('Book outline',btn('draftBook',Feather,'Plan & draft','primary')+' '+btn('brain',Sparkles,'Generate outline','outline')+' '+btn('add',Plus,'Add chapter','outline')+'<p class="muted">Use the arrows to reorder your chapters.</p>'+b.chapters.map((x,i)=>'<div class="row">'+pad(i)+'<input aria-label="Chapter title" data-title="'+i+'" value="'+esc(x.title)+'">'+(i?btn('up:'+i,ArrowUp,'','','Move up'):'')+(i<b.chapters.length-1?btn('down:'+i,ArrowDown,'','','Move down'):'')+btn('remove:'+i,Trash2,'','','Delete chapter')+btn('go:'+i,ArrowRight,'','','Open chapter')+'</div>').join(''))}
 let citation=null
 function sources(){modal(citation?'Select evidence':'Research notebook','<p class="muted">Save an original source and the passage it supports. Check each excerpt against the original before citing.</p>'+b.sources.map((x,i)=>'<div class="card"><strong>[S'+(i+1)+'] '+esc(x.title)+'</strong><p>'+esc(x.text)+'</p>'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">Open original</a> ':'')+btn('reference:'+i,Plus,'Cite','outline')+btn('editSource:'+i,PenLine,'Edit')+'</div>').join('')+btn('source',Plus,'Add source','primary')+' '+btn('document',BookOpen,'Import TXT or MD','outline')+' '+btn('market',Search,'Compare books','outline'))}
+function pdfParagraphs(source){
+ const template=document.createElement('template')
+ template.innerHTML=source
+ const blocks=[]
+ function visit(node,style={},depth=0){
+  if(node.nodeType===3){
+   if(!blocks.length&&node.data.trim())blocks.push({text:[]})
+   if(blocks.length&&node.data)blocks.at(-1).text.push({text:node.data,...style})
+   return
+  }
+  const tag=node.nodeName
+  if(['SCRIPT','STYLE','IFRAME','OBJECT'].includes(tag))return
+  if(tag==='BR'){blocks.at(-1)?.text.push('\n');return}
+  if(tag==='BLOCKQUOTE')style={...style,italics:true,color:'#526477'}
+  if(['STRONG','B'].includes(tag))style={...style,bold:true}
+  if(['EM','I'].includes(tag))style={...style,italics:true}
+  if(tag==='U')style={...style,decoration:'underline'}
+  if(tag==='S')style={...style,decoration:'lineThrough'}
+  if(tag==='LI')depth++
+  if(/^(P|H[1-6]|PRE|LI)$/.test(tag)){
+   const heading=tag.startsWith('H')
+   if(tag!=='P'||node.parentNode.nodeName!=='LI'||node.previousElementSibling)
+    blocks.push({text:[],margin:[depth*16,heading?10:0,0,8],...(heading?{bold:true,fontSize:15}:{})})
+   if(tag==='LI')blocks.at(-1).text.push(node.parentNode.nodeName==='OL'?([...node.parentNode.children].indexOf(node)+Number(node.parentNode.getAttribute('start')||1))+'. ':'• ')
+  }
+  for(const child of node.childNodes)visit(child,style,depth)
+ }
+ visit(template.content)
+ return blocks.filter(block=>block.text.length)
+}
+function pdfExport(refs){
+ const button=D.querySelector('[data-act="out:pdf"]')
+ if(button.disabled)return
+ const label=button.querySelector('span')
+ const title=b.title||'Manuscript',author=b.author||''
+ button.disabled=true;label.textContent='Preparing PDF…'
+ let worker,timeout
+ function finish(failed){
+  clearTimeout(timeout);worker?.terminate()
+  button.disabled=false;label.textContent='Download PDF'
+  if(failed)notify('PDF export failed. Retry or save a JSON backup.')
+ }
+ try{
+  const content=[]
+  for(const [i,ch] of b.chapters.entries()){
+   content.push({text:'CHAPTER '+pad(i),pageBreak:'before',fontSize:10,color:'#966b33',margin:[0,16,0,8]},
+    {text:ch.title||'Untitled',fontSize:23,bold:true,margin:[0,0,0,22]},...pdfParagraphs(ch.body))
+  }
+  if(refs)content.push({text:'References',pageBreak:'before',fontSize:22,bold:true,margin:[0,0,0,18]},{text:refs})
+  worker=new Worker('/pdf-worker.js')
+  timeout=setTimeout(()=>finish(true),120000)
+  worker.onerror=()=>finish(true)
+  worker.onmessage=({data})=>{
+   if(!data.bytes?.length)return finish(true)
+   finish(false)
+   const url=URL.createObjectURL(new Blob([data.bytes],{type:'application/pdf'}))
+   const a=document.createElement('a')
+   a.href=url;a.download=title+'.pdf';a.textContent='Save PDF again'
+   button.parentElement.querySelector('a')?.remove()
+   button.after(a);a.click()
+   setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},300000)
+  }
+  worker.postMessage({title,author,content})
+ }catch{finish(true)}
+}
 function exportBook(type){
 let refs=b.sources.map((x,i)=>'[S'+(i+1)+'] '+x.title+' '+x.url).join('\n\n'),data,ext=type
 if(type==='json')data=JSON.stringify(b)
 if(type==='txt')data=[b.title,b.author,...b.chapters.map(x=>x.title+'\n\n'+plain(x.body)),refs].join('\n\n\n')
-if(type==='pdf'){let w=window.open('','_blank');if(!w)return notify('Allow popups to print');w.document.write('<!doctype html><title>'+esc(b.title)+'</title><style>body{font:12pt/1.7 Georgia}h1{text-align:center;margin:25vh auto 2em}h2{break-before:page;margin:15vh 0 2em}p{orphans:3;widows:3} @page{margin:22mm}</style><h1>'+esc(b.title)+'</h1><center>'+esc(b.author)+'</center>'+b.chapters.map(x=>'<h2>'+esc(x.title)+'</h2>'+x.body).join('')+(refs?'<h2>References</h2>'+html(refs):''));w.document.close();w.print();return}
+if(type==='pdf')return pdfExport(refs)
 if(type==='epub'){
 let id='urn:uuid:'+crypto.randomUUID(),pages=[{title:b.title,body:html(b.author)},...b.chapters,...(refs?[{title:'References',body:html(refs)}]:[])],f={mimetype:[strToU8('application/epub+zip'),{level:0}]},xml='<?xml version="1.0" encoding="UTF-8"?>',page=(t,x)=>strToU8(xml+'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>'+esc(t)+'</title></head><body>'+x+'</body></html>')
 f['META-INF/container.xml']=strToU8(xml+'<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
@@ -148,7 +213,7 @@ case 'saveSource':if(!val('refTitle')||!val('excerpt')||val('url')&&!/^https?:\/
 case 'reference':D.close();let pos=citation?citation.to:editor.state.selection.to;if(citation&&!rangeOk(citation))return notify('Passage changed');if(citation){citation=null}editor.chain().focus().insertContentAt(pos,' [S'+(i+1)+']').run();return review()
 case 'market':return modal('Compare books','<p>Paste comparable titles and reader feedback, one book per line. Find shared themes and use these notes to explore a gap. No live sales data.</p>'+field('market','Comparison notes',b.market,true)+btn('compare',Search,'Analyze themes','primary'))
 case 'compare':b.market=val('market');save();let counts=new Map;for(let l of b.market.split('\n'))for(let w of new Set(l.toLowerCase().match(/[a-z]{4,}/g)))counts.set(w,(counts.get(w)||0)+1);let themes=[...counts].filter(([w,n])=>n>1&&!['that','with','this','from','book','they','have','more'].includes(w)).sort((a,b)=>b[1]-a[1]).slice(0,12);return modal('Shared terms',themes.map(([w,n])=>'<p>'+esc(w)+' · '+n+' books</p>').join('')||'<p>No shared terms found.</p>',)
-case 'export':return modal('Export manuscript','<p>'+b.chapters.length+' chapters · '+total()+' words · '+b.sources.length+' sources</p>'+['epub','pdf','txt','json'].map((t,i)=>'<div class="row">'+btn('out:'+t,Download,['EPUB ebook','Print / Save as PDF','Plain text','Book backup · JSON'][i],'outline')+'</div>').join('')+'<p class="muted">Exports include unfinished chapters. The cover downloads separately. A backup preserves the current manuscript and notes, excluding history.</p>')
+case 'export':return modal('Export manuscript','<p>'+b.chapters.length+' chapters · '+total()+' words · '+b.sources.length+' sources</p>'+['epub','pdf','txt','json'].map((t,i)=>'<div class="row">'+btn('out:'+t,Download,['EPUB ebook','Download PDF','Plain text','Book backup · JSON'][i],'outline')+'</div>').join('')+'<p class="muted">Exports include unfinished chapters. The cover downloads separately. A backup preserves the current manuscript and notes, excluding history.</p>')
 case 'out':return exportBook(j)
 case 'design':return design()
 case 'png':return $('canvas').toBlob(blob=>download(blob,'png'))

@@ -42,7 +42,7 @@ Quill ranks passages by shared words. A matching passage can contradict a claim.
 | Chapter editor | Format prose with Tiptap, review suggestions and return to snapshots. |
 | Writing roles | Choose among eight instructions for the selected model. Each role changes the task given to that model. |
 | Draft book | With Ollama, work through empty chapters in outline order. Existing prose is skipped. Stop midway to review. |
-| Cover and export | Download cover artwork separately. Export EPUB, plain text or a book backup, or use the print dialog to save a PDF. |
+| Cover and export | Download cover artwork separately. Export EPUB, plain text or a book backup, or download a PDF directly in your browser. |
 | Optional cloud copy | Save explicitly from Account. Version checks flag competing changes before an update. |
 
 > [!IMPORTANT]

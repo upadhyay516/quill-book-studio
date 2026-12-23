@@ -14,3 +14,7 @@ node_modules
 .DS_Store
 *.pem
 *.key
+
+/dist/pdfmake.min.js
+/dist/vfs_fonts.js
+/dist/pdfmake-license.txt
