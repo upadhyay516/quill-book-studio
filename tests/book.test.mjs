@@ -35,3 +35,22 @@ test('Qwen 3 disables thinking and truncated drafts fail safely',async t=>{
  })
  await assert.rejects(generate('qwen3:14b','Draft',{strict:true}),/limit/)
 })
+
+import {outlineRows,finishPlan} from '../book.mjs'
+test('plot lines stay with the corresponding Markdown chapter',()=>{
+ const rows=outlineRows('Outline\n### **Chapter 1: Arrival**\n- **Events**: Thor arrives.\n- **Character Development**: Thor questions whether Odin\nChapter 2 — The Gate')
+ assert.deepEqual(rows.map(r=>r.title),['Arrival','The Gate'])
+ assert.match(rows[0].notes,/whether Odin/)
+ assert.throws(()=>outlineRows('Title\nEvents: rebellion'))
+})
+test('complete four chapters to fifteen in small requests',async()=>{
+ const seed=outlineRows('A\nB\nC\nD'),sizes=[]
+ const result=await finishPlan(seed,15,async(n,prior,task,done)=>{
+  sizes.push(n)
+  assert.match(prior,/1. A/)
+  return JSON.stringify({chapters:Array.from({length:n},(_,i)=>({title:'Title '+(done+i),notes:'Details'}))})
+ })
+ assert.deepEqual(sizes,[4,4,3])
+ assert.equal(result.length,15)
+ assert.deepEqual(result.slice(0,4),seed)
+})

@@ -61,3 +61,39 @@ export function progressLabel(seconds,w,target) {
   const estimate=seconds>=5 && w>=25 && w<target ? '~'+duration((target-w)/rate)+' left' : 'Estimating…'
   return [w.toLocaleString()+' words',Math.round(60*rate)+' words/min',duration(seconds)+' elapsed',estimate].join('  ·  ')
 }
+
+// Read chapter headings first so numbered plot beats cannot turn into chapters.
+export function outlineRows(source) {
+  const lines=source.split(/\r?\n/).map(s=>s.trim().replace(/^[#>\s•-]+/,'').replace(/\*\*|__/g,'').trim()).filter(Boolean)
+  const heading=/^(?:\d+[.)]\s*)?(?:chapter|ch\.)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)\b\s*[:.\-–—)]*\s*(.*)$/i
+  const numbered=/^\d+[.)]\s+(.+)$/
+  const pattern=lines.some(l=>heading.test(l))?heading:lines.some(l=>numbered.test(l))?numbered:null
+  const rows=[]
+  for(const line of lines){
+    const match=pattern?.exec(line)
+    if(pattern&&!match){
+      const last=rows.at(-1)
+      if(last)last.notes+=(last.notes?'\n':'')+line
+      continue
+    }
+    const title=match?(match[1]||line):line
+    if(title.length>150||(!pattern&&(/[:：]|[.!?]$/.test(title)||title.length>95)))throw Error('Use Chapter 1: Title headings above notes, or paste only titles, one per line.')
+    rows.push({title,notes:''})
+  }
+  if(!rows.length||new Set(rows.map(r=>r.title.toLowerCase())).size!==rows.length)throw Error('Enter distinct chapter titles.')
+  return rows
+}
+
+export async function finishPlan(seed,size,request){
+  const all=seed.slice()
+  if(all.length>size)throw Error('Increase the chapter total or trim the pasted outline.')
+  while(all.length<size){
+    const n=Math.min(4,size-all.length)
+    const prior=all.map((x,i)=>(i+1)+'. '+x.title+' — '+x.notes.slice(0,210)).join('\n')
+    const task='Plan chapters '+(all.length+1)+' through '+(all.length+n)+' of '+size+'. Return exactly '+n+' NEW chapters as JSON. Use unique unnumbered titles and 25–40 words of notes each. Include concrete events, changes and transitions. '+(all.length+n===size?'Resolve the book in the final chapter.':'Keep the central conflict open for later chapters.')
+    const part=parsePlan(await request(n,prior,task,all.length),n)
+    if(part.some(x=>all.some(y=>y.title.toLowerCase()===x.title.toLowerCase())))throw Error('The model repeated a title. Try planning again.')
+    all.push(...part)
+  }
+  return all
+}

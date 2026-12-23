@@ -1,4 +1,4 @@
-import {planFormat,parsePlan,memoryFormat,readMemory,currentMemory,revision,continuity,progressLabel} from './book.mjs'
+import {planFormat,outlineRows,finishPlan,memoryFormat,readMemory,currentMemory,revision,continuity,progressLabel} from './book.mjs'
 import {installed,generate,evidence,blankChapters} from './ollama.mjs'
 import {createClient} from '@supabase/supabase-js'
 import {UserRound} from 'lucide'
@@ -101,6 +101,7 @@ Chapter excerpt: ${editor.getText().length>2000?editor.getText().slice(0,700)+' 
 Selected text: ${excerpt.slice(0,1800)}
 Task: ${q.slice(0,900)}`}
 async function ask(){let q=val('question');if(!q||busy)return;tab='Chat';renderFeed()
+if(starter()&&mode.startsWith('Ollama')&&/\b(?:generate|write|create|suggest|give|draft|make)\b.*\boutline\b/is.test(q))return confirmDraft(q)
 if(mode.startsWith('Ollama')&&/\b(?:generate|draft|write|create)\s+(?:(?:a|my|the|this)\s+)?(?:whole|entire|full|complete)\s+(?:book|novel)\b/i.test(q))return confirmDraft(q)
 if(q==='Check my sources'){let missing=[...editor.getText().matchAll(/\[S(\d+)\]/g)].filter(m=>!b.sources[+m[1]-1]);log.push({role:'Source check',text:b.sources.length+' saved sources. '+missing.length+' unknown citation IDs. '+items.filter(x=>x.kind==='Check source').length+' possible uncited claims. Check relevance manually.'});$('#question').value='';return renderFeed()}
 prepare(q);if(!model)return engines();if(mode.startsWith('Ollama')){promptText=localContext(b,c,q,pending.range?editor.state.doc.textBetween(pending.range.from,pending.range.to,' '):'');controller=new AbortController()}if(mode==='Cloud AI'){return showCloudPrompt()}let ctx=pending,thread=log;thread.push({role:'You',text:q});busy=true;$('#question').value='';renderFeed()
@@ -169,14 +170,23 @@ case 'stop':controller?.abort();return
 case 'cpu':return cpuConnect()
 case 'model':return engines()
 case 'native':case 'web':return connect(a==='native')
-case 'brain':D.close();panel();return handle('prompt:1')
+case 'brain':if(starter()&&mode.startsWith('Ollama'))return confirmDraft();D.close();panel();return handle('prompt:1')
 case 'prompt':$('#question').value=['Draft this chapter with a vivid opening, a concrete example and a closing question.','Suggest a book outline of eight original chapters.','Rewrite for clarity while preserving my voice.','Check my sources','Review the writing, checking for contradictions, unsupported claims and missing evidence. Suggest three precise edits with reasons.'][i];return ask()
 case 'bridge':if(!val('question'))$('#question').value='Suggest three fresh angles for this chapter.';prepare(val('question'));return modal('Work with ChatGPT','<p>Review the included manuscript excerpts before sharing. Copy the prompt into ChatGPT, then paste the response below.</p>'+field('promptText','Prompt',promptText,true)+btn('copyPrompt',Clipboard,'Copy prompt','outline')+' <a href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><p></p>'+field('reply','Response','',true)+btn('preview',Check,'Review response','primary'))
 case 'copyPrompt':case 'copy':return navigator.clipboard.writeText(a==='copy'?log[i].text:val('promptText')).then(()=>notify('Copied')).catch(()=>notify('Select the text and copy manually'))
 case 'preview':if(!val('reply'))return;log.push({...pending,text:val('reply'),output:true,role:'Imported response'});$('#question').value='';D.close();return panel()
 case 'insert':let r=log[i];if(r.chapter!==c||r.orig!==c.body)return notify('Chapter has changed. Copy the response instead.');checkpoint();editor.chain().focus().insertContentAt(r.range||editor.state.doc.content.size,html(r.text)).run();body.remove('chat');return
-case 'plan':return modal('Review outline',field('plan','One title per line. These chapters will be appended.',log[i].text,true)+btn('append',Plus,'Append chapters','primary'))
-case 'append':for(let t of val('plan').split('\n').filter(Boolean))b.chapters.push(chapter(t.replace(/^[-#*\d. )]+/,'')));save();nav();return outline()
+case 'plan':return reviewPlan(log[i].text)
+case 'extendPlan':return confirmDraft('',val('plan'))
+case 'append':{
+ let rows
+ try{rows=outlineRows(val('plan'))}catch(e){return notify(e.message)}
+ if(rows.some(r=>b.chapters.some(ch=>ch.title.toLowerCase()===r.title.toLowerCase())))return notify('Remove existing titles first.')
+ const additions=rows.map(x=>({...chapter(x.title),notes:x.notes}))
+ if(starter()){b.chapters=additions;b.index=0;load()}
+ else{b.chapters.push(...additions);save();nav()}
+ return outline()
+}
 }}
 document.addEventListener('click',e=>{let a=e.target.closest('[data-act]');if(a)handle(a.dataset.act);else if(!e.target.closest('aside'))document.body.classList.remove('drawer')})
 D.addEventListener('input',e=>{if(e.target.dataset.title!=null){let x=b.chapters[e.target.dataset.title];x.title=e.target.value;if(x===c){$('#title').value=x.title;resize()}nav();save()}})
@@ -380,7 +390,21 @@ function starter(){
  const [ch]=b.chapters
  return b.chapters.length===1&&!plain(ch.body).trim()&&!ch.notes&&!ch.history.length&&!ch.done&&(!ch.title||ch.title==='Introduction')
 }
-function confirmDraft(prompt=''){
+function previewOutline(input,box){
+ const update=()=>{
+  if(!input.value.trim()){box.textContent='';return}
+  try{
+   const rows=outlineRows(input.value)
+   box.innerHTML='<strong>'+rows.length+' chapters detected</strong><ol>'+rows.map(r=>'<li>'+esc(r.title)+(r.notes?' · notes':'')+'</li>').join('')+'</ol>'
+  }catch(e){box.textContent=e.message}
+ }
+ input.oninput=update;update()
+}
+function reviewPlan(text){
+ modal('Review outline',field('plan','Check the detected titles. Details below chapter headings become notes.',text,true)+'<div id="detected"></div><p>'+(starter()?'This replaces the blank Introduction.':'New titles will be appended.')+'</p>'+(starter()&&mode.startsWith('Ollama')?btn('extendPlan',Sparkles,'Finish outline','primary'):'')+btn('append',Plus,'Import detected chapters','outline'))
+ previewOutline($('#plan'),$('#detected'))
+}
+function confirmDraft(prompt='',seedText=''){
  if(busy)return notify('Stop the current draft first.')
  if(!mode.startsWith('Ollama'))return ollamaPanel()
  const empty=blankChapters(b.chapters,plain),fresh=starter()
@@ -388,9 +412,11 @@ function confirmDraft(prompt=''){
  const n=(!fresh&&b.draftLength)||Math.min(2200,Math.max(100,Math.round((b.goal-total())/(fresh?count:empty.length||1))))
  modal('Plan & draft','<div class="bookIntro"><small>ON DEVICE · '+esc(localName)+'</small><h3>'+esc(b.title)+'</h3><p>'+(fresh?'Create a new outline in place of the empty Introduction. Each chapter is saved locally as it finishes.':'Keep your outline and prose. Quill will fill '+empty.length+' empty chapters in order and update continuity as it goes.')+'</p></div>'+
  (fresh||empty.length?field('idea','Book direction',prompt||val('question')||b.brief||b.title,true)+
+ (fresh?field('seed','Continue an outline (optional) · Paste chapter headings and notes',seedText,true)+'<div id="detected"></div>':'')+
  '<div class="bookFields">'+(fresh?field('count','Chapters · 1–24',count):'')+field('length','Words per chapter · 100–2,200',n)+'</div><label>Words per request<select id="segment"><option value="400">400 · Short sections</option><option value="700" selected>700 · Balanced</option><option value="850">850 · Longer sections</option></select></label><p id="forecast"></p>'+
  '<div class="row wrap">'+(fresh?btn('autoBook',Feather,'Plan & draft book','primary')+btn('planOnly',ListTree,'Outline only','outline'):btn('runBook',Feather,'Draft empty chapters','primary'))+'</div>':
  '<p>No blank chapters. Add a chapter or review your book memory.</p>'+btn('outline',ListTree,'Open outline','outline')+btn('memory',BookMarked,'Memory','outline')))
+ if(fresh)previewOutline($('#seed'),$('#detected'))
  if($('#forecast')){
   const update=()=>$('#forecast').textContent='Target · '+((fresh?Number(val('count')):empty.length)*Number(val('length'))||0).toLocaleString()+' new words · '+Math.ceil(Number(val('length'))/Number(val('segment'))||0)+' sequential requests per chapter, plus memory. Length is approximate. Keep this tab open.'
   for(const input of D.querySelectorAll('input')){input.type='number';input.oninput=update}
@@ -406,6 +432,11 @@ async function draftBook(kind='fill'){
  const n=refresh?0:Number(val('length')),size=plan?Number(val('count')):0
  if(plan&&(!starter()||!Number.isInteger(size)||size<1||size>24))return notify('Choose 1 to 24 chapters for an empty book.')
  if(!refresh&&(!Number.isInteger(n)||n<100||n>2200))return notify('Choose 100 to 2,200 words.')
+ let seed=[]
+ if(plan&&val('seed')){
+  try{seed=outlineRows(val('seed'))}catch(e){return notify(e.message)}
+  if(seed.length>size)return notify('Choose at least '+seed.length+' chapters.')
+ }
  const idea=refresh?'':val('idea'),book=b,name=localName
  if(!refresh&&(!idea||idea.length>3500))return notify('Enter 1 to 3,500 characters of direction.')
  const start=Date.now(),ac=new AbortController(),signal=ac.signal
@@ -442,9 +473,13 @@ async function draftBook(kind='fill'){
   tick()
   if(plan){
    label.textContent='Planning '+size+' chapters…'
-   const raw=await generate(name,['Book: '+book.title,'Brief: '+book.brief.slice(0,1200),'Memory: '+(book.memory||'').slice(0,1200),'Direction: '+idea,'Task: Return JSON with exactly '+size+' chapters. Each needs a unique title without numbers and notes describing specific events or arguments, character changes and the transition to the next chapter in 25–40 words. Build toward a satisfying ending.'].join('\n'),{signal,format:planFormat(size),tokens:Math.min(4200,200*size+180),strict:true,progress:s=>{label.textContent='Planning · '+Math.min(size,(s.match(/"title"/g)||[]).length)+' / '+size+' chapters'}})
+   const result=await finishPlan(seed,size,async(n,prior,task,done)=>{
+    check()
+    label.textContent='Planning chapters '+(done+1)+'–'+(done+n)+' of '+size
+    return generate(name,['Book: '+book.title,'Brief: '+book.brief.slice(0,1200),'Memory: '+(book.memory||'').slice(0,1200),'Direction: '+idea,'Already planned: '+prior,'Task: '+task].join('\n'),{signal,format:planFormat(n),tokens:300*n+260,strict:true})
+   })
    check()
-   const chapters=parsePlan(raw,size).map(x=>({...chapter(x.title),notes:x.notes}))
+   const chapters=result.map(x=>({...chapter(x.title),notes:x.notes}))
    if(!starter())throw Error('The book changed. Please try again.')
    book.chapters=chapters;book.index=0;book.brief=[book.brief,idea===book.brief?'':idea].filter(Boolean).join('\n')
    book.goal=size*n;book.draftLength=n;book.draftSegment=segment;madePlan=true;load();persist()
